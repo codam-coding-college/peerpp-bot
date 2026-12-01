@@ -73,6 +73,14 @@ async function checkExpiredLocks() {
 	Logger.log(`Current amount of locks: ${locks.length}`);
 	if (locks.length == 0) return Logger.log("No locks to delete");
 
+	// Catches locks placed before the locks table existed, or whose id Intra did not return.
+	for (const lock of locks) {
+		await DB.addLock(lock.id, lock.teamID).catch((error) => {
+			captureException(error, { action: "checkExpiredLocks: addLock", lockID: lock.id });
+			Logger.log(`Failed to remember lock ${lock.id}: ${error}`, LogType.WARNING);
+		});
+	}
+
 	let n: number = 0;
 	for (const lock of locks) {
 		// NOTE: setDate() mutates createdAt, so keep a copy of when the lock was actually placed.
@@ -133,6 +141,10 @@ async function deleteOldHandledTeams() {
 	await DB.deleteOldHandledTeams().catch((reason) => {
 		captureException(reason, { action: "deleteOldHandledTeams" });
 		Logger.log(`Failed to delete the old handled teams: ${reason}`, LogType.WARNING);
+	});
+	await DB.deleteOldLocks().catch((reason) => {
+		captureException(reason, { action: "deleteOldLocks" });
+		Logger.log(`Failed to delete the old locks: ${reason}`, LogType.WARNING);
 	});
 }
 

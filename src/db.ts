@@ -70,6 +70,29 @@ namespace DB {
 		});
 	}
 
+	/** Remembers a Peer++ lock, so its deletion can be recognized later. Does nothing when it is already known. */
+	export async function addLock(scaleTeamID: number, teamID: number): Promise<void> {
+		await dbRun(`INSERT OR IGNORE INTO locks(scaleTeamID, teamID) VALUES(?, ?)`, [scaleTeamID, teamID]);
+	}
+
+	/**
+	 * Forgets a Peer++ lock.
+	 * @returns Whether the evaluation was a known lock.
+	 */
+	export async function removeLock(scaleTeamID: number): Promise<boolean> {
+		return new Promise((resolve, reject) => {
+			db.run(`DELETE FROM locks WHERE scaleTeamID = ?`, [scaleTeamID], function (err) {
+				if (err !== null) return reject(`Failed to remove lock ${scaleTeamID}: ${err}`);
+				return resolve(this.changes > 0);
+			});
+		});
+	}
+
+	/** Forgets locks whose deletion was never delivered. Every lock is gone well before this age. */
+	export async function deleteOldLocks(): Promise<void> {
+		await dbRun(`DELETE FROM locks WHERE datetime(created_at) < datetime('now', ?)`, [`-${Config.lockExpirationDays + 1} days`]);
+	}
+
 	export async function hasWebhookDelivery(id: string): Promise<boolean> {
 		return !!(await dbGet<any>(`SELECT delivery FROM webhookDeliveries WHERE delivery = ?`, [id]));
 	}

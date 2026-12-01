@@ -106,6 +106,8 @@ file is created for uid 1000, matching the user inside the container:
 2. Run `node src/scripts/bookeval.js <scaleID> <teamID> <userID>` where `<scaleID>` is the scaleID of the scale you want to use for the evaluation, `<teamID>` is the teamID of the team you want to schedule an evaluation for and `<userID>` is the userID of the evaluator (the one evaluating the team).
 
 ### Allow cancellation of a Peer++ evaluation
+Without these steps the bot treats a deleted lock as a cancellation by the team, and locks the team again. This also applies when staff delete the lock on the Intranet.
+
 1. Go to the `peer-bot` directory.
 2. Run `sqlite3 db/peerdb.sqlite`.
 3. Run `INSERT INTO expiredTeam(teamID) VALUES ('<teamID>');` in the sqlite3 shell, where `<teamID>` is the teamID of the team you want to cancel the evaluation for.

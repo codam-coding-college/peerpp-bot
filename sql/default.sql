@@ -7,6 +7,13 @@ CREATE TABLE IF NOT EXISTS expiredTeam(
 	created_at INTEGER DEFAULT (datetime('now', 'localtime'))
 );
 
+-- Peer++ locks the bot placed, by the id of their evaluation, so a deleted lock can be told apart from a regular evaluation.
+CREATE TABLE IF NOT EXISTS locks(
+	scaleTeamID INTEGER PRIMARY KEY NOT NULL,
+	teamID INTEGER NOT NULL,
+	created_at INTEGER DEFAULT (datetime('now', 'localtime'))
+);
+
 -- Peer++ evaluators that used a notify command, so their favorites can be linked to them.
 CREATE TABLE IF NOT EXISTS evaluators(
 	intraUID INTEGER PRIMARY KEY NOT NULL,

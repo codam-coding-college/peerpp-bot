@@ -288,8 +288,9 @@ export namespace Intra {
 	 * @param teamID The team id.
 	 * @param correctorID The user id of the corrector.
 	 * @param date The date on which to book it for.
+	 * @returns The id of the booked evaluation, or undefined when Intra's response does not contain it.
 	 */
-	export async function bookEvaluation(scaleID: number, teamID: number, correctorID: number, date: Date) {
+	export async function bookEvaluation(scaleID: number, teamID: number, correctorID: number, date: Date): Promise<number | undefined> {
 		const body = {
 			scale_teams: [
 				{
@@ -306,6 +307,15 @@ export namespace Intra {
 			throw new Error(
 				`Failed to book evaluation with scaleID ${scaleID}, teamID ${teamID}, correctorID ${correctorID} on ${date.toISOString()}: ${scaleTeamResponse.statusText}`
 			);
+
+		// The evaluation is booked either way, so a missing id must not fail the caller.
+		const created = await scaleTeamResponse.json().catch(() => undefined);
+		const id = Array.isArray(created) ? created[0]?.id : undefined;
+		if (typeof id !== "number") {
+			Logger.log(`Booked an evaluation for team ${teamID}, but Intra's response holds no id: ${JSON.stringify(created)}`, LogType.WARNING);
+			return undefined;
+		}
+		return id;
 	}
 
 	/**
@@ -313,10 +323,11 @@ export namespace Intra {
 	 * cannot book another evaluation until a Peer++ evaluator takes the lock over.
 	 * @param scaleID The id of the scale, the evaluation sheet the corrector fills in.
 	 * @param teamID The team to lock.
+	 * @returns The id of the lock, or undefined when Intra's response does not contain it.
 	 */
 	export async function bookPlaceholderEval(scaleID: number, teamID: number) {
 		const expireDate = new Date(Date.now() + Config.lockExpirationDays * 24 * 60 * 60 * 1000);
-		await bookEvaluation(scaleID, teamID, Config.botID, expireDate);
+		return await bookEvaluation(scaleID, teamID, Config.botID, expireDate);
 	}
 
 	/**

@@ -148,6 +148,21 @@ export namespace SlackBot {
 		);
 	}
 
+	/**
+	 * Reports to the staff that a team cancelled their lock, and was locked again.
+	 *
+	 * @param teamName The team that cancelled.
+	 * @param projectName The project the team was locked on.
+	 */
+	export async function notifyStaffOfCancelledLock(teamName: string, projectName: string) {
+		await notifyStaff(
+			`A team cancelled their Peer++ lock, it has been locked again.` +
+				`\n• Cancelled at: \`${new Date().toISOString()}\`` +
+				`\n• Team: \`${teamName}\`` +
+				`\n• Project: \`${projectName}\``
+		);
+	}
+
 	/** What `/help` tells the user about a command. */
 	export interface CommandHelp {
 		/** The arguments the command takes, listed behind its name. Leave out when it takes none. */
