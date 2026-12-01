@@ -39,7 +39,7 @@ export async function PreviousCorrectors(hook: IntraWebhook.Root, evaluations: I
 		}
 
 		const corrector: User = await getFullUser(evaluation.corrector);
-		didProject = await Intra.validatedProject(corrector.intraUID, hook.project.name.toLowerCase());
+		didProject ||= await Intra.validatedProject(corrector.intraUID, hook.project.name.toLowerCase());
 		levels.push(corrector.level);
 	}
 
