@@ -148,14 +148,19 @@ export namespace Webhook {
 			return false;
 		}
 
+		if (Projects.isAlwaysRequired(Projects.nameOf(hook.project.id)!)) {
+			Logger.log("A Peer++ evaluation is always required for this project.");
+			return !(await Checks.LockPointless(hook, evaluations));
+		}
+
 		// NOTE (W2): Completely fucked up and weird endpoint btw.
 		const teamUsers = await Intra.getTeamUsers(hook.team.id);
 		return (await Checks.PreviousCorrectors(hook, evaluations, teamUsers)) || (await Checks.Random());
 	}
 
 	/** Locks the team's final evaluation and remembers the lock, so a cancellation of it can be recognized. */
-	export async function placeLock(scaleID: number, teamID: number) {
-		const scaleTeamID = await Intra.bookPlaceholderEval(scaleID, teamID);
+	export async function placeLock(scaleID: number, teamID: number, projectID: number) {
+		const scaleTeamID = await Intra.bookPlaceholderEval(scaleID, teamID, Projects.lockExpirationDays(projectID));
 		if (scaleTeamID !== undefined) await DB.addLock(scaleTeamID, teamID);
 	}
 
@@ -230,10 +235,12 @@ webhookApp.post("/create", async (req: Request, res: Response) => {
 
 			// NOTE (W2): Because deleting a scale team does not give back the point later.
 			// await Intra.givePointToTeam(hook.team.id);
-			await Webhook.placeLock(hook.scale.id, hook.team.id);
+			await Webhook.placeLock(hook.scale.id, hook.team.id, hook.project.id);
 			await Webhook.sendNotification(
 				hook,
-				`Your \`${hook.project.name}\` has been selected for a Peer++ evaluation. Wait for a Peer++ evaluator to book an evaluation with you - they will contact you.\nFor more information visit: https://github.com/codam-coding-college/peerpp-bot/blob/main/ABOUT.md`
+				`Your \`${hook.project.name}\` has been selected for a Peer++ evaluation. ${Projects.waitInstructions(
+					Projects.nameOf(hook.project.id)!
+				)}\nFor more information visit: https://github.com/codam-coding-college/peerpp-bot/blob/main/ABOUT.md`
 			);
 			await SlackBot.notifyOfNewLock(hook.project.id, hook.scale.id, hook.team.id);
 			Logger.log("Booked a Peer++ evaluation, notified users!");
@@ -289,10 +296,10 @@ webhookApp.post("/delete", async (req: Request, res: Response) => {
 		}
 
 		Logger.log(`${hook.team.name} cancelled their Peer++ lock, locking it again`, LogType.WARNING);
-		await Webhook.placeLock(hook.scale.id, hook.team.id);
+		await Webhook.placeLock(hook.scale.id, hook.team.id, hook.project.id);
 		await Webhook.sendNotification(
 			hook,
-			"You cannot cancel Peer++ evaluations. Your evaluation has been re-booked. Wait for a Peer++ evaluator to book an evaluation with you - they will contact you."
+			`You cannot cancel Peer++ evaluations. Your evaluation has been re-booked. ${Projects.waitInstructions(Projects.nameOf(hook.project.id)!)}`
 		);
 		await SlackBot.notifyStaffOfCancelledLock(hook.team.name, hook.project.name);
 		Logger.log(`Re-booked a placeholder evaluation for: ${hook.team.name} : ${hook.team.id}`);

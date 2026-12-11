@@ -5,7 +5,7 @@
 
 import DB from "../db";
 import { Env } from "../env";
-import { Config, Projects } from "../config";
+import { Config, Projects, Staff } from "../config";
 import Intra from "../utils/intra";
 import Logger, { LogType } from "../utils/logger";
 import { captureException } from "../utils/sentry";
@@ -38,7 +38,7 @@ export namespace SlackBot {
 		const oldestFirst = [...locks].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
 		for (const lock of oldestFirst) {
-			if (!(await Intra.correctorsOf(lock.projectID, lock.scaleID, lock.teamID)).has(corrector.intraUID)) return lock;
+			if (!(await Intra.correctorsOf(lock.projectID, lock.scaleID, lock.teamID)).has(corrector.intraLogin)) return lock;
 		}
 		return undefined;
 	};
@@ -94,13 +94,13 @@ export namespace SlackBot {
 	}
 
 	/**
-	 * Sends a message to every staff member configured in the config.
+	 * Sends a message to every staff member that set notifyOnChanges in the config.
 	 *
 	 * Never throws: these messages report something that already happened, so a staff
 	 * member with a wrong Slack ID must not break the flow that triggered them.
 	 */
 	async function notifyStaff(message: string) {
-		for (const slackUID of Config.staffSlackIDs ?? []) {
+		for (const slackUID of Staff.reportSlackIDs()) {
 			try {
 				await SlackBot.sendMessageToSlackID(slackUID, message);
 			} catch (error) {
@@ -206,8 +206,13 @@ export namespace SlackBot {
 		register(cmd, help, false, cb);
 	}
 
+	/** Whether the user may use the evaluator commands: a Peer++ evaluator, or staff. */
+	async function isEvaluator(user: User): Promise<boolean> {
+		return Staff.includes(user) || (await Intra.hasGroup(user.intraUID, Config.groupID));
+	}
+
 	/**
-	 * Registers a command that can only be used by evaluators.
+	 * Registers a command that can only be used by evaluators and staff.
 	 * It is slower than the `registerCommand()` because of the extra API call.
 	 * Use `registerCommand()` if you don't need to check if the user is an Peer++ evaluator.
 	 **/
@@ -215,7 +220,7 @@ export namespace SlackBot {
 		register(cmd, help, true, async (respond, body) => {
 			const invoker = await getFullUser({ slackUID: body.user_id });
 
-			if (!(await Intra.hasGroup(invoker.intraUID!, Config.groupID))) {
+			if (!(await isEvaluator(invoker))) {
 				await respond("You are not a Peer++ evaluator. Please apply! :doot:");
 				return;
 			}
@@ -233,7 +238,7 @@ export namespace SlackBot {
 			text += `\`${cmd}${args ? ` ${args}` : ""}\`${evaluatorOnly ? " :lock:" : ""}\n• ${description}\n`;
 		}
 
-		text += `\n:lock: = only for Peer++ evaluators. Ask the Codam Pedago team to become one.`;
+		text += `\n:lock: = only for Peer++ evaluators and staff. Ask the Codam Pedago team to become a Peer++ evaluator.`;
 		text += `\nWhere a command takes projects, they come from \`/projects\` and are separated by a space.`;
 		await respond(text);
 	}
@@ -270,7 +275,9 @@ export namespace SlackBot {
 		for (const user of correcteds) {
 			await SlackBot.sendMessage(
 				user,
-				`You will be evaluated by \`${corrector.intraLogin}\` on your \`${lock.projectName}\`.\nContact them to schedule a time and date for the Peer++ evaluation.\n`
+				Projects.isStaffOnly(lock.projectName)
+					? `You will be evaluated by staff member \`${corrector.intraLogin}\` on your \`${lock.projectName}\`.\nThey will contact you to schedule a time and date for the Peer++ evaluation.\n`
+					: `You will be evaluated by \`${corrector.intraLogin}\` on your \`${lock.projectName}\`.\nContact them to schedule a time and date for the Peer++ evaluation.\n`
 			);
 		}
 
@@ -304,7 +311,8 @@ export namespace SlackBot {
 				unitCount: 1,
 			});
 
-			text += `\`${project} | ${projects[project]!.teamCount} teams | Locked ${timeLocked} ago\`\n`;
+			const staffOnly = Projects.isStaffOnly(project) ? " | Staff only" : "";
+			text += `\`${project} | ${projects[project]!.teamCount} teams | Locked ${timeLocked} ago${staffOnly}\`\n`;
 		}
 		await respond(text);
 	}
@@ -325,11 +333,16 @@ export namespace SlackBot {
 			watchers.set(name, (watchers.get(name) ?? new Set()).add(favorite.intraLogin));
 		}
 
-		const names = Projects.names();
+		const names = Projects.names().filter((name) => !Projects.isStaffOnly(name));
+		const staffOnly = Projects.names().filter((name) => Projects.isStaffOnly(name));
+		const staffNote =
+			staffOnly.length > 0
+				? `\nThe Peer++ evaluations of ${staffOnly.map((name) => `\`${name}\``).join(", ")} are done by staff, and every staff member is notified of them.`
+				: "";
 		const watched = names.filter((name) => watchers.has(name));
 
 		if (watched.length === 0) {
-			await respond("No-one has favorited a project yet. Use the command `/notify-on <project>` to be the first.");
+			await respond("No-one has favorited a project yet. Use the command `/notify-on <project>` to be the first." + staffNote);
 			return;
 		}
 
@@ -337,7 +350,7 @@ export namespace SlackBot {
 		for (const name of watched) {
 			text += `\`${name}\` - ${[...watchers.get(name)!].join(", ")}\n`;
 		}
-		text += `\n${names.length - watched.length} of the ${names.length} projects have no-one watching them.`;
+		text += `\n${names.length - watched.length} of the ${names.length} projects have no-one watching them.` + staffNote;
 		await respond(text);
 	}
 
@@ -356,6 +369,11 @@ export namespace SlackBot {
 			return;
 		}
 		const name = project.name;
+
+		if (Projects.isStaffOnly(name) && !Staff.includes(corrector)) {
+			await respond(`\`${name}\` is a staff-only project: its Peer++ evaluations are done by staff, Peer++ evaluators cannot book them.`);
+			return;
+		}
 
 		// const canEvaluate = await Intra.validatedProject(corrector.intraUID, name); //||
 		// await Intra.hasCompletedCore(corrector.intraLogin); // NOTE: For the future person who comes here, no sure if this thing works?
@@ -385,7 +403,7 @@ export namespace SlackBot {
 
 	/**
 	 * Notifies every evaluator watching the project of a team that now waits for an evaluation,
-	 * except the ones that already evaluated the team or are booked to.
+	 * or every staff member for a staff-only project, except the ones that already evaluated the team or are booked to.
 	 * @param projectID The project the team was locked on, as Intra knows it.
 	 * @param scaleID The scale of the locked evaluation.
 	 * @param teamID The team that was locked.
@@ -398,7 +416,7 @@ export namespace SlackBot {
 		}
 
 		// Notifying a past corrector beats notifying no-one, /book refuses them anyway.
-		let correctors = new Set<number>();
+		let correctors = new Set<string>();
 		try {
 			correctors = await Intra.correctorsOf(projectID, scaleID, teamID);
 		} catch (error) {
@@ -406,8 +424,27 @@ export namespace SlackBot {
 			Logger.log(`Could not fetch the correctors of team ${teamID}, notifying every watcher: ${error}`, LogType.WARNING);
 		}
 
+		if (Projects.isStaffOnly(name)) {
+			for (const member of Staff.members()) {
+				if (correctors.has(member.intraLogin)) {
+					Logger.log(`Not notifying ${member.intraLogin} of the new lock on team ${teamID}: they already evaluated it or are booked to`);
+					continue;
+				}
+				try {
+					await SlackBot.sendMessageToSlackID(
+						member.slackID,
+						`A \`${name}\` team is waiting for a Peer++ evaluation by staff.\nUse the command \`/book ${name}\` to book it.`
+					);
+				} catch (error) {
+					captureException(error, { action: "notifyOfNewLock: staff", slackUID: member.slackID });
+					Logger.log(`Failed to notify staff member ${member.intraLogin}: ${error}`, LogType.ERROR);
+				}
+			}
+			return;
+		}
+
 		DB.allEvaluatorsFavoriting(projectID, (user) => {
-			if (correctors.has(user.intraUID)) {
+			if (correctors.has(user.intraLogin)) {
 				Logger.log(`Not notifying ${user.intraLogin} of the new lock on team ${teamID}: they already evaluated it or are booked to`);
 				return;
 			}
@@ -473,6 +510,16 @@ export namespace SlackBot {
 			return;
 		}
 
+		const staffOnly = projects.filter((project) => Projects.isStaffOnly(project.name));
+		if (favorite && staffOnly.length > 0) {
+			await respond(
+				`${staffOnly.map((project) => `\`${project.name}\``).join(", ")} ${staffOnly.length > 1 ? "are" : "is"} staff-only: Peer++ evaluations are done by staff, so ${
+					staffOnly.length > 1 ? "they cannot be favorites" : "it cannot be a favorite"
+				}.` + `\nNothing was changed, none of your favorites were touched.`
+			);
+			return;
+		}
+
 		// A favorite is stored per project id, and one name can stand for several of those.
 		const names = projects.map((project) => project.name);
 		const ids = projects.flatMap((project) => project.ids);
@@ -509,7 +556,7 @@ export namespace SlackBot {
 	/** Marks every project of the config as favorite, so the evaluator is notified of every team waiting for a Peer++ evaluation. */
 	export async function favoriteAll(respond: RespondFn, slackUID: string) {
 		// The config can hold several ids under one name, count each name only once but favorite every id.
-		const names = Projects.names();
+		const names = Projects.names().filter((name) => !Projects.isStaffOnly(name));
 		if (names.length === 0) {
 			await respond(`There are no projects to be notified about.`);
 			return;
@@ -519,7 +566,7 @@ export namespace SlackBot {
 		await DB.saveEvaluator(user);
 		const added = await DB.addFavorites(
 			user.intraUID,
-			Config.projects.map((project) => project.id)
+			Config.projects.filter((project) => project.staffOnly !== true).map((project) => project.id)
 		);
 
 		await respond(
@@ -550,7 +597,7 @@ export namespace SlackBot {
 	export async function favoritesOfInvoker(slackUID: string): Promise<{ isEvaluator: boolean; favorites: string[] }> {
 		try {
 			const user = await getFullUser({ slackUID: slackUID });
-			if (!(await Intra.hasGroup(user.intraUID, Config.groupID))) {
+			if (!(await isEvaluator(user))) {
 				return { isEvaluator: false, favorites: [] };
 			}
 
@@ -572,9 +619,12 @@ SlackBot.registerCommand("/projects", { description: "List the projects the bot 
 	let text = `Possible projects to evaluate:\n`;
 
 	for (const name of Projects.names()) {
-		text += `- \`${name}\`${favorites.includes(name) ? " :star:" : ""}\n`;
+		text += `- \`${name}\`${Projects.isStaffOnly(name) ? " (staff only)" : ""}${favorites.includes(name) ? " :star:" : ""}\n`;
 	}
 
+	if (Config.projects.some((project) => project.staffOnly === true)) {
+		text += `\n(staff only) = when a Peer++ evaluation is required, staff do it instead of Peer++ evaluators.`;
+	}
 	if (isEvaluator) {
 		text +=
 			`\n:star: = your favorites, the projects you are notified about when a team is waiting for a Peer++ evaluation.` +

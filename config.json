@@ -5,6 +5,7 @@
 	"groupID": 63,
 	"poolID": 39,
 	"lockExpirationDays": 1,
+	"staffLockExpirationDays": 3,
 	"randomEvalChance": 0,
 	"logOutput": "log/log.txt",
 	"dbPath": "db/peerdb.sqlite",
@@ -119,11 +120,15 @@
 		},
 		{
 			"id": 2623,
-			"name": "ft_resume"
+			"name": "ft_resume",
+			"staffOnly": true,
+			"alwaysRequired": true
 		},
 		{
 			"id": 1337,
-			"name": "ft_transcendence"
+			"name": "ft_transcendence",
+			"staffOnly": true,
+			"alwaysRequired": true
 		},
 		{
 			"id": 1338,
@@ -180,5 +185,5 @@
 			"studentB": "jpeg"
 		}
 	],
-	"staffSlackIDs": []
+	"staff": []
 }

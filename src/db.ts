@@ -4,7 +4,7 @@
 // -----------------------------------------------------------------------------
 
 import { db } from "./app";
-import { Config, Projects } from "./config";
+import { Projects } from "./config";
 import Logger, { LogType } from "./utils/logger";
 import { User } from "./utils/user";
 import { captureException } from "./utils/sentry";
@@ -31,7 +31,7 @@ namespace DB {
 	 */
 	export function deleteOldHandledTeams() {
 		return new Promise<void>((resolve, reject) => {
-			db.run(`DELETE FROM expiredTeam WHERE datetime(created_at) < datetime('now', ?)`, [`-${Config.lockExpirationDays} days`], (err) => {
+			db.run(`DELETE FROM expiredTeam WHERE datetime(created_at) < datetime('now', ?)`, [`-${Projects.longestLockExpirationDays()} days`], (err) => {
 				if (err != null) return reject(`Failed to clear database: ${err}`);
 				return resolve();
 			});
@@ -90,7 +90,7 @@ namespace DB {
 
 	/** Forgets locks whose deletion was never delivered. Every lock is gone well before this age. */
 	export async function deleteOldLocks(): Promise<void> {
-		await dbRun(`DELETE FROM locks WHERE datetime(created_at) < datetime('now', ?)`, [`-${Config.lockExpirationDays + 1} days`]);
+		await dbRun(`DELETE FROM locks WHERE datetime(created_at) < datetime('now', ?)`, [`-${Projects.longestLockExpirationDays() + 1} days`]);
 	}
 
 	export async function hasWebhookDelivery(id: string): Promise<boolean> {

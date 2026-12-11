@@ -225,10 +225,10 @@ export namespace Intra {
 		return evals;
 	}
 
-	/** The Intra user ids of everyone who evaluated the team on the given scale, or is booked to. */
-	export async function correctorsOf(projectID: number, scaleID: number, teamID: number): Promise<Set<number>> {
+	/** The Intra logins of everyone who evaluated the team on the given scale, or is booked to. */
+	export async function correctorsOf(projectID: number, scaleID: number, teamID: number): Promise<Set<string>> {
 		const evaluations = await getEvaluations(projectID, scaleID, teamID);
-		return new Set(evaluations.map((evaluation) => evaluation.corrector.intraUID!));
+		return new Set(evaluations.map((evaluation) => evaluation.corrector.intraLogin!));
 	}
 
 	/**
@@ -323,10 +323,11 @@ export namespace Intra {
 	 * cannot book another evaluation until a Peer++ evaluator takes the lock over.
 	 * @param scaleID The id of the scale, the evaluation sheet the corrector fills in.
 	 * @param teamID The team to lock.
+	 * @param days How many days the lock lasts.
 	 * @returns The id of the lock, or undefined when Intra's response does not contain it.
 	 */
-	export async function bookPlaceholderEval(scaleID: number, teamID: number) {
-		const expireDate = new Date(Date.now() + Config.lockExpirationDays * 24 * 60 * 60 * 1000);
+	export async function bookPlaceholderEval(scaleID: number, teamID: number, days: number) {
+		const expireDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 		return await bookEvaluation(scaleID, teamID, Config.botID, expireDate);
 	}
 

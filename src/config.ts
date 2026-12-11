@@ -29,14 +29,53 @@ namespace Configuration {
 		groupID: number;
 		poolID: number;
 		lockExpirationDays: number;
+		staffLockExpirationDays?: number;
 		randomEvalChance: number;
 		logOutput: string;
 		dbPath: string;
-		projects: { id: number; name: string }[];
+		projects: { id: number; name: string; staffOnly?: boolean; alwaysRequired?: boolean }[];
 		blocked: { studentA: string; studentB: string }[];
 
-		/** Slack member IDs of the staff to notify whenever an evaluation is booked. Optional, leave empty to notify no-one. */
+		/** Staff do the Peer++ evaluations of staff-only projects. */
+		staff?: StaffMember[];
+
+		/** @deprecated Replaced by staff. Still notified of bookings and removed locks. */
 		staffSlackIDs?: string[];
+	}
+
+	export interface StaffMember {
+		slackID: string;
+		intraLogin: string;
+		/** Also notify of bookings, cancellations and removed locks. Defaults to false. */
+		notifyOnChanges?: boolean;
+	}
+
+	/** Rejects staff entries that cannot be matched to a Slack user and an Intra login, or have a malformed option. */
+	export function validateStaff(config: Layout) {
+		const invalid = (config.staff ?? []).filter(
+			(member) =>
+				typeof member.slackID !== "string" ||
+				member.slackID === "" ||
+				typeof member.intraLogin !== "string" ||
+				member.intraLogin === "" ||
+				(member.notifyOnChanges !== undefined && typeof member.notifyOnChanges !== "boolean")
+		);
+		if (invalid.length === 0) return;
+
+		throw new Error(
+			`config.json: every staff member needs a slackID and an intraLogin, and notifyOnChanges must be true or false. Offending entries: ${JSON.stringify(invalid)}`
+		);
+	}
+
+	export function warnAboutStaff(config: Layout) {
+		if (config.staffSlackIDs !== undefined) {
+			console.warn('config.json: staffSlackIDs is deprecated, move these staff members to staff with their slackID, intraLogin and "notifyOnChanges": true.');
+		}
+
+		const staffOnly = config.projects.filter((project) => project.staffOnly === true);
+		if (staffOnly.length > 0 && (config.staff ?? []).length === 0) {
+			console.warn(`config.json: ${staffOnly.map((project) => project.name).join(", ")} need staff for their Peer++ evaluations, but no staff are configured.`);
+		}
 	}
 
 	/**
@@ -59,6 +98,31 @@ namespace Configuration {
 export const Config: Configuration.Layout = JSON.parse(Configuration.file);
 
 Configuration.validateProjectNames(Config);
+Configuration.validateStaff(Config);
+Configuration.warnAboutStaff(Config);
+
+/*============================================================================*/
+
+/** The staff configured in the config. */
+export namespace Staff {
+	/** Everyone to notify of bookings, cancellations and removed locks. */
+	export function reportSlackIDs(): string[] {
+		const subscribed = members()
+			.filter((member) => member.notifyOnChanges === true)
+			.map((member) => member.slackID);
+		return [...new Set([...subscribed, ...(Config.staffSlackIDs ?? [])])];
+	}
+
+	/** The staff members that do the Peer++ evaluations of staff-only projects. */
+	export function members(): Configuration.StaffMember[] {
+		return Config.staff ?? [];
+	}
+
+	/** Whether the user is a staff member, matched on either their Slack ID or their Intra login. */
+	export function includes(user: { slackUID?: string; intraLogin?: string }): boolean {
+		return members().some((member) => member.slackID === user.slackUID || member.intraLogin === user.intraLogin);
+	}
+}
 
 /*============================================================================*/
 
@@ -73,6 +137,33 @@ export namespace Projects {
 	/** The name of every project, lowercased, listed once even when several ids share it. */
 	export function names(): string[] {
 		return [...new Set(Config.projects.map((project) => project.name.toLowerCase()))];
+	}
+
+	/** Whether only staff may evaluate the project with the given lowercased name. */
+	export function isStaffOnly(name: string): boolean {
+		return Config.projects.some((project) => project.name.toLowerCase() === name && project.staffOnly === true);
+	}
+
+	/** Whether every final evaluation of the project with the given lowercased name needs a Peer++ evaluation. */
+	export function isAlwaysRequired(name: string): boolean {
+		return Config.projects.some((project) => project.name.toLowerCase() === name && project.alwaysRequired === true);
+	}
+
+	/** What the team should do while waiting for its Peer++ evaluation on the project with the given lowercased name. */
+	export function waitInstructions(name: string): string {
+		return isStaffOnly(name)
+			? "Staff do the Peer++ evaluations of this project: a staff member will contact you to schedule the evaluation."
+			: "Wait for a Peer++ evaluator to book an evaluation with you - they will contact you.";
+	}
+
+	/** How many days a lock on the given project lasts. Staff-only projects default to 3. */
+	export function lockExpirationDays(projectID: number): number {
+		return isStaffOnly(nameOf(projectID) ?? "") ? Config.staffLockExpirationDays ?? 3 : Config.lockExpirationDays;
+	}
+
+	/** How many days the longest-lasting lock lasts. */
+	export function longestLockExpirationDays(): number {
+		return Math.max(...Config.projects.map((project) => lockExpirationDays(project.id)), Config.lockExpirationDays);
 	}
 
 	/** The name the bot calls the given project, or undefined when the config does not list it. */

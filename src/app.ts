@@ -35,11 +35,13 @@ const staffReasons: Record<DropReason, string> = {
 function teamMessage(reason: DropReason, project: string): string {
 	switch (reason) {
 		case "unknownProject":
-			return `Peer++ no longer handles \`${project}\`, so your Peer++ evaluation has been removed. You can book your final evaluation as usual.`;
+			return `Peer++ no longer handles \`${project}\`, so the requirement for a Peer++ evaluation has been removed from your team. You can book your final evaluation as usual.`;
 		case "expired":
-			return `No Peer++ evaluator booked your \`${project}\` in time, so your Peer++ evaluation has been removed. You can book your final evaluation as usual.`;
+			return `No ${
+				Projects.isStaffOnly(project) ? "staff member" : "Peer++ evaluator"
+			} booked your \`${project}\` in time, so the requirement for a Peer++ evaluation has been removed from your team. You can book your final evaluation as usual.`;
 		case "finished":
-			return `Your \`${project}\` is already finished, so your Peer++ evaluation has been removed.`;
+			return `Your \`${project}\` is already finished, so the requirement for a Peer++ evaluation has been removed from your team.`;
 	}
 }
 
@@ -85,7 +87,7 @@ async function checkExpiredLocks() {
 	for (const lock of locks) {
 		// NOTE: setDate() mutates createdAt, so keep a copy of when the lock was actually placed.
 		const lockedAt = new Date(lock.createdAt);
-		const unlockDate = new Date(lock.createdAt.setDate(lock.createdAt.getDate() + Config.lockExpirationDays));
+		const unlockDate = new Date(lock.createdAt.setDate(lock.createdAt.getDate() + Projects.lockExpirationDays(lock.projectID)));
 		// Remove the lock too when the team already finished the project.
 		let teamU: IntraResponse.TeamUser[] = await Intra.getTeamUsers(lock.teamID);
 		Logger.log(`Team: ${JSON.stringify(teamU)}`);

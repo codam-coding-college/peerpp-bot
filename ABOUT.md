@@ -36,6 +36,7 @@ Your final evaluation is **not** locked if any of the following is true:
 - a previous evaluation was a **fail**;
 
 If none of those apply, the bot locks your final evaluation and you have to wait for a Peer++ evaluator to pick you up.
+Some projects, such as `ft_resume` and `ft_transcendence`, are the exception: their final evaluation is always locked, unless a previous evaluation was a fail.
 Evaluations where the corrector was marked absent do not count towards this check.
 
 > **NOTE:** the bot can also be configured to lock a small percentage of evaluations at random.
@@ -50,9 +51,13 @@ You will need to wait for a Peer++ evaluator to book you. This may take some tim
 When a Peer++ evaluator books you, you are notified on Slack with their name.
 From that point it is up to the two of you to agree on when to do the evaluation. It may be in 20 minutes or tomorrow.
 
+For some projects, such as `ft_resume` and `ft_transcendence`, the Peer++ evaluation is done by staff instead of a Peer++ evaluator.
+`/projects` marks them as staff only. When your final evaluation is locked, a staff member contacts you to schedule it.
+Your other evaluations work the same as for any other project.
+
 ### If nobody books you
 
-The lock lasts **1 day**. After that the bot removes it, lets you know on Slack, and ignores that team from then on,
+The lock lasts **1 day**, or **3 days** for staff-only projects. After that the bot removes it, lets you know on Slack, and ignores that team from then on,
 so you can continue with your regular evaluations without the bot interfering.
 
 If you fail the project and retry it, you form a new team, and the bot can lock the final evaluation of that team again.
@@ -102,6 +107,9 @@ You cannot book an evaluation for your own team.
 
 You also cannot book a team you already evaluated, or are booked to evaluate, on that project.
 `/book` then takes the next team waiting on it instead, and you are not notified about such a team either.
+
+For projects marked as staff only, the Peer++ evaluation can only be booked by staff, and the project cannot be favorited.
+Every staff member is notified of their waiting teams instead.
 
 ### Favorites
 
