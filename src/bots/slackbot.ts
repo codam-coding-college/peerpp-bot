@@ -25,6 +25,11 @@ export const slackApp = new App({
 
 /*============================================================================*/
 
+/** A Slack link to the user's Intra profile, shown as their login. */
+function profileLink(login: string): string {
+	return `<https://profile.intra.42.fr/users/${login}|${login}>`;
+}
+
 /** Utility functions for the slack bot */
 export namespace SlackBot {
 	/**
@@ -122,7 +127,7 @@ export namespace SlackBot {
 		await notifyStaff(
 			`A Peer++ evaluation has been booked.` +
 				`\n• Booked at: \`${new Date().toISOString()}\`` +
-				`\n• Booked by: \`${corrector.intraLogin}\`` +
+				`\n• Booked by: ${profileLink(corrector.intraLogin)}` +
 				`\n• Team: \`${lock.teamName}\` (${correcteds.map((user) => user.intraLogin).join(", ")})` +
 				`\n• Project: \`${lock.projectName}\`` +
 				`\n• Evaluation at: \`${evaluationDate.toISOString()}\``
@@ -276,8 +281,12 @@ export namespace SlackBot {
 			await SlackBot.sendMessage(
 				user,
 				Projects.isStaffOnly(lock.projectName)
-					? `You will be evaluated by staff member \`${corrector.intraLogin}\` on your \`${lock.projectName}\`.\nThey will contact you to schedule a time and date for the Peer++ evaluation.\n`
-					: `You will be evaluated by \`${corrector.intraLogin}\` on your \`${lock.projectName}\`.\nContact them to schedule a time and date for the Peer++ evaluation.\n`
+					? `You will be evaluated by staff member ${profileLink(corrector.intraLogin)} on your \`${
+							lock.projectName
+					  }\`.\nThey will contact you to schedule a time and date for the Peer++ evaluation.\n`
+					: `You will be evaluated by ${profileLink(corrector.intraLogin)} on your \`${
+							lock.projectName
+					  }\`.\nContact them to schedule a time and date for the Peer++ evaluation.\n`
 			);
 		}
 
@@ -348,7 +357,7 @@ export namespace SlackBot {
 
 		let text = "Peer++ evaluators that are notified of new teams waiting for a Peer++ evaluation, per project:\n";
 		for (const name of watched) {
-			text += `\`${name}\` - ${[...watchers.get(name)!].join(", ")}\n`;
+			text += `\`${name}\` - ${[...watchers.get(name)!].map(profileLink).join(", ")}\n`;
 		}
 		const unwatched = names.filter((name) => !watchers.has(name));
 		if (unwatched.length > 0) {
@@ -389,7 +398,7 @@ export namespace SlackBot {
 		// }
 
 		Logger.log(`Peer++ evaluation requested by ${corrector.intraLogin} for \`${name}\``);
-		await respond(`Peer++ evaluation requested by ${corrector.intraLogin} for \`${name}\`...`);
+		await respond(`Peer++ evaluation requested by ${profileLink(corrector.intraLogin)} for \`${name}\`...`);
 
 		const locks = (await Intra.getLocks()).filter((value) => value.projectName == name);
 		if (locks.length === 0) {
