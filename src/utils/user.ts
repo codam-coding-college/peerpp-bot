@@ -129,7 +129,7 @@ export async function getFullUser(user: IncompleteUser): Promise<User> {
 					throw new Error(`Could not find slackID ${user.slackUID}: ${reason}`);
 				})
 				.then((value: UsersInfoResponse) => {
-					if (!value.user?.profile?.display_name) throw new Error(`User from slackUID "${user.slackUID}" has no display name`);
+					if (!value.user?.profile?.display_name) throw new Error(`Cannot identify full user: user with slackUID "${user.slackUID}" has no display name`);
 					user.intraLogin = value.user.profile.display_name;
 				});
 		}
@@ -140,7 +140,7 @@ export async function getFullUser(user: IncompleteUser): Promise<User> {
 					email: user.email!,
 				})
 				.catch((reason) => {
-					throw new Error(`Could not get email ${user.email}: ${reason}`);
+					throw new Error(`Cannot identify full user: could not get user by email ${user.email}: ${reason}`);
 				})
 				.then((value) => {
 					user.slackUID = value.user!.id;
@@ -152,7 +152,7 @@ export async function getFullUser(user: IncompleteUser): Promise<User> {
 
 	// Make sure we have all the data, also
 	if (Object.values(user).find((value) => value == undefined)) {
-		throw new Error(`Failed to fetch full data: ${JSON.stringify(user)}`);
+		throw new Error(`Failed to fetch the full user data: ${JSON.stringify(user)}`);
 	}
 	Logger.log(`Fetched user: "${user.intraLogin}"`);
 	return {
