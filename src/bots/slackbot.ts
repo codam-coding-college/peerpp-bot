@@ -350,7 +350,13 @@ export namespace SlackBot {
 		for (const name of watched) {
 			text += `\`${name}\` - ${[...watchers.get(name)!].join(", ")}\n`;
 		}
-		text += `\n${names.length - watched.length} of the ${names.length} projects have no-one watching them.` + staffNote;
+		const unwatched = names.filter((name) => !watchers.has(name));
+		if (unwatched.length > 0) {
+			text += `\n${unwatched.length} of the ${names.length} projects ${unwatched.length === 1 ? "has" : "have"} no-one watching: ${unwatched
+				.map((name) => `\`${name}\``)
+				.join(", ")}`;
+		}
+		text += staffNote;
 		await respond(text);
 	}
 
