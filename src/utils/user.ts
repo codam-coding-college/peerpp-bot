@@ -5,7 +5,7 @@
 
 import Intra from "./intra";
 import Logger from "./logger";
-import { Config } from "../config";
+import { Config, Staff } from "../config";
 import { slackApp } from "../bots/slackbot";
 import { UsersInfoResponse } from "@slack/web-api";
 
@@ -114,8 +114,13 @@ export async function getFullUser(user: IncompleteUser): Promise<User> {
 		await fetchIntraData(user);
 		return getFullUser(user);
 	} else if (isSlackDataMissing(user)) {
+		const staffMember = Staff.members().find((member) => member.slackID === user.slackUID);
+		if (staffMember !== undefined) {
+			// Staff often lack a display name, or one that is not their login.
+			user.intraLogin = staffMember.intraLogin;
+		}
 		// Do we have the UID?
-		if (user.slackUID != undefined) {
+		else if (user.slackUID != undefined) {
 			await slackApp.client.users
 				.info({
 					user: user.slackUID!,
